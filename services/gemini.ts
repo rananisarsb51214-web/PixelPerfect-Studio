@@ -52,9 +52,15 @@ export const generateHeadshot = async (imageB64: string, stylePrompt: string): P
 /**
  * Edits an existing image using a text prompt (Nano Banana feature)
  */
-export const editHeadshot = async (imageB64: string, editPrompt: string): Promise<string> => {
+export const editHeadshot = async (imageB64: string, customEditPrompt: string, blurIntensity: number): Promise<string> => {
   const ai = getAIClient();
   const base64Data = imageB64.split(',')[1] || imageB64;
+
+  let fullPrompt = `Apply the following adjustments:`;
+  if (customEditPrompt.trim()) {
+    fullPrompt += ` ${customEditPrompt.trim()}.`;
+  }
+  fullPrompt += ` Adjust the background blur intensity to ${blurIntensity}%. Maintain the professional headshot aesthetic and identity of the subject.`;
 
   const response = await ai.models.generateContent({
     model: 'gemini-2.5-flash-image',
@@ -67,7 +73,7 @@ export const editHeadshot = async (imageB64: string, editPrompt: string): Promis
           }
         },
         {
-          text: `Apply this edit to the image: ${editPrompt}. Maintain the professional headshot aesthetic and identity of the subject.`
+          text: fullPrompt
         }
       ]
     }
@@ -76,4 +82,65 @@ export const editHeadshot = async (imageB64: string, editPrompt: string): Promis
   const result = extractImageFromResponse(response);
   if (!result) throw new Error("AI failed to edit the image");
   return result;
+};
+
+/**
+ * Analyzes an image using Gemini Pro with thinking budget.
+ */
+export const analyzeImage = async (imageB64: string, query: string): Promise<string> => {
+  const ai = getAIClient();
+  const base64Data = imageB64.split(',')[1] || imageB64;
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-3-pro-preview',
+    contents: {
+      parts: [
+        {
+          inlineData: {
+            mimeType: 'image/jpeg', // Assuming JPEG for analysis for now.
+            data: base64Data,
+          },
+        },
+        {
+          text: query,
+        },
+      ],
+    },
+    config: {
+      thinkingConfig: { thinkingBudget: 32768 },
+    },
+  });
+
+  return response.text || "No analysis could be generated.";
+};
+
+/**
+ * Analyzes a video using Gemini Pro with thinking budget.
+ */
+export const analyzeVideo = async (videoDataUrl: string, query: string): Promise<string> => {
+  const ai = getAIClient();
+  const mimeType = videoDataUrl.split(';')[0].split(':')[1];
+  const base64Data = videoDataUrl.split(',')[1];
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-3-pro-preview',
+    contents: {
+      parts: [
+        {
+          inlineData: {
+            mimeType: mimeType, // Use dynamic MIME type from data URL
+            data: base64Data,
+          },
+        },
+        {
+          text: query,
+        },
+      ],
+    },
+    config: {
+      thinkingConfig: { thinkingBudget: 32768 },
+    },
+  });
+
+  return response.text || "No analysis could be generated.";
 };
