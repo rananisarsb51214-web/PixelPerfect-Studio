@@ -1,0 +1,438 @@
+
+import React, { useState, useRef } from 'react';
+import { AppStep, HeadshotStyle, GeneratedImage } from './types';
+import { STYLE_PRESETS } from './constants';
+import { generateHeadshot, editHeadshot } from './services/gemini';
+
+const App: React.FC = () => {
+  const [step, setStep] = useState<AppStep>('upload');
+  const [originalImage, setOriginalImage] = useState<string | null>(null);
+  const [selectedStyle, setSelectedStyle] = useState<HeadshotStyle | null>(null);
+  const [resultImage, setResultImage] = useState<GeneratedImage | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [editPrompt, setEditPrompt] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setOriginalImage(reader.result as string);
+        setStep('style');
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const triggerUpload = () => fileInputRef.current?.click();
+
+  const handleStyleSelect = (style: HeadshotStyle) => {
+    setSelectedStyle(style);
+  };
+
+  const handleGenerate = async () => {
+    if (!originalImage || !selectedStyle) return;
+
+    setStep('generating');
+    setIsProcessing(true);
+    setError(null);
+
+    try {
+      const resultB64 = await generateHeadshot(originalImage, selectedStyle.prompt);
+      setResultImage({ url: resultB64, base64: resultB64 });
+      setStep('result');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred during generation');
+      setStep('style');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleEdit = async () => {
+    if (!resultImage || !editPrompt.trim()) return;
+
+    setIsProcessing(true);
+    setError(null);
+
+    try {
+      const editedB64 = await editHeadshot(resultImage.base64, editPrompt);
+      setResultImage({ url: editedB64, base64: editedB64 });
+      setEditPrompt('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred during editing');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleDeleteImage = () => {
+    if (confirm("Are you sure you want to delete this specific headshot?")) {
+      setResultImage(null);
+      setStep('style');
+    }
+  };
+
+  const reset = () => {
+    setStep('upload');
+    setOriginalImage(null);
+    setSelectedStyle(null);
+    setResultImage(null);
+    setEditPrompt('');
+    setError(null);
+    setShowSettings(false);
+  };
+
+  const handleDeleteAllData = () => {
+    localStorage.clear();
+    setStep('deleted');
+    setShowDeleteConfirm(false);
+    setShowSettings(false);
+    setOriginalImage(null);
+    setSelectedStyle(null);
+    setResultImage(null);
+  };
+
+  if (step === 'deleted') {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center p-8 bg-[#020617] text-white animate-in fade-in duration-700">
+        <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center text-red-500 mb-8 border border-red-500/30">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+        </div>
+        <h1 className="text-4xl font-outfit font-bold mb-4">Studio Data Purged</h1>
+        <p className="text-slate-400 text-center max-w-md mb-8">
+          All your session assets, uploaded source files, and generated studio portraits have been permanently deleted.
+        </p>
+        <button 
+          onClick={reset}
+          className="px-8 py-3 accent-gradient text-white rounded-full font-bold hover:opacity-90 transition-all shadow-lg"
+        >
+          Open New Session
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col items-center p-4 md:p-8">
+      {/* Header */}
+      <header className="w-full max-w-6xl flex justify-between items-center mb-12 relative z-50">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 accent-gradient rounded-xl flex items-center justify-center text-white text-xl font-black">PP</div>
+          <h1 className="text-2xl font-outfit font-bold tracking-tight text-white">PixelPerfect <span className="text-slate-500 font-normal">Studio</span></h1>
+        </div>
+        <div className="flex items-center gap-4">
+          <button 
+            onClick={reset}
+            className="text-slate-400 hover:text-white text-sm font-medium transition-colors hidden md:block"
+          >
+            New Session
+          </button>
+          <button 
+            onClick={() => setShowSettings(!showSettings)}
+            className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-all border border-white/10"
+            aria-label="Settings"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      {/* Settings Drawer */}
+      <div className={`fixed inset-0 bg-black/80 backdrop-blur-md z-[60] transition-opacity duration-300 ${showSettings ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} onClick={() => setShowSettings(false)}>
+        <div 
+          className={`absolute right-0 top-0 bottom-0 w-full max-w-sm glass-effect bg-slate-950 shadow-2xl p-8 flex flex-col settings-drawer ${showSettings ? 'open' : ''}`}
+          onClick={e => e.stopPropagation()}
+        >
+          <div className="flex justify-between items-center mb-8">
+            <h2 className="text-xl font-outfit font-bold">Studio Settings</h2>
+            <button onClick={() => setShowSettings(false)} className="text-slate-500 hover:text-white">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="flex-grow">
+            <p className="text-slate-400 text-sm mb-6">
+              PixelPerfect Studio is built on a "Private-by-Default" philosophy. Your biometric data and images are processed in a volatile session state.
+            </p>
+            
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-white/5 border border-white/10">
+                <h3 className="font-bold text-sm mb-1">Session Data</h3>
+                <p className="text-xs text-slate-500">Volatile storage active. No images are saved to cloud servers permanently.</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-8 border-t border-white/10">
+            <h3 className="text-xs font-bold text-red-500 uppercase tracking-widest mb-4">Account Deletion</h3>
+            <button 
+              onClick={() => setShowDeleteConfirm(true)}
+              className="w-full py-3 bg-red-500/10 hover:bg-red-600 text-red-500 hover:text-white border border-red-500/50 rounded-xl font-bold transition-all text-sm"
+            >
+              Purge All Session Data
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 flex items-center justify-center z-[70] p-4 bg-black/90 backdrop-blur-sm">
+          <div className="bg-[#020617] border border-red-500/30 p-8 rounded-3xl max-w-md w-full animate-in zoom-in-95">
+            <h3 className="text-2xl font-outfit font-bold text-white mb-2">Final Data Purge?</h3>
+            <p className="text-slate-400 mb-8">This will immediately delete all your current work-in-progress headshots and original source images. This cannot be undone.</p>
+            <div className="flex flex-col gap-3">
+              <button 
+                onClick={handleDeleteAllData}
+                className="w-full py-3 bg-red-600 hover:bg-red-500 text-white rounded-xl font-bold transition-all shadow-lg shadow-red-600/20"
+              >
+                Permanently Delete Everything
+              </button>
+              <button 
+                onClick={() => setShowDeleteConfirm(false)}
+                className="w-full py-3 bg-white/5 hover:bg-white/10 text-white rounded-xl font-bold transition-all"
+              >
+                Back to Studio
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <main className="w-full max-w-6xl flex-grow flex flex-col items-center">
+        {error && (
+          <div className="w-full bg-red-500/10 border border-red-500/50 text-red-500 p-4 rounded-xl mb-6 text-center animate-in slide-in-from-top-4">
+            {error}
+          </div>
+        )}
+
+        {/* Step 1: Upload */}
+        {step === 'upload' && (
+          <div className="w-full max-w-2xl text-center flex flex-col items-center py-12">
+            <h2 className="text-5xl md:text-6xl font-outfit font-bold mb-6 text-white leading-tight">
+              The Future of <span className="text-accent-gradient">Portraits.</span>
+            </h2>
+            <p className="text-slate-400 text-xl mb-12 max-w-lg">
+              Upload a casual photo and watch our AI studio craft your perfect professional identity.
+            </p>
+            
+            <div 
+              onClick={triggerUpload}
+              className="w-full aspect-video md:w-[400px] md:h-[400px] border-2 border-dashed border-emerald-500/20 rounded-[40px] flex flex-col items-center justify-center p-8 glass-effect cursor-pointer hover:border-emerald-500/50 transition-all group relative overflow-hidden"
+            >
+              <div className="absolute inset-0 bg-emerald-500/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+              <div className="w-20 h-20 accent-gradient rounded-3xl flex items-center justify-center text-white mb-6 group-hover:scale-110 transition-transform shadow-xl">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+              </div>
+              <p className="text-white text-xl font-bold">Import Source Photo</p>
+              <p className="text-slate-500 text-sm mt-2">RAW, JPEG, PNG supported</p>
+              <input 
+                type="file" 
+                ref={fileInputRef} 
+                onChange={handleFileUpload} 
+                className="hidden" 
+                accept="image/*"
+              />
+            </div>
+            
+            <div className="mt-16 flex items-center gap-8 text-slate-500 opacity-50 grayscale">
+               <span className="font-bold tracking-widest text-xs uppercase">Studio Standards:</span>
+               <span className="text-sm font-medium">8K Resolution</span>
+               <span className="text-sm font-medium">Neural Lighting</span>
+               <span className="text-sm font-medium">Privacy Protected</span>
+            </div>
+          </div>
+        )}
+
+        {/* Step 2: Style Selection */}
+        {step === 'style' && (
+          <div className="w-full flex flex-col items-center animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="text-center mb-12">
+              <h2 className="text-4xl font-outfit font-bold mb-3 text-white">Select Your Photography Style</h2>
+              <p className="text-slate-500">Choose from our curated library of studio "Photography Ideas" for your portrait.</p>
+            </div>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 w-full mb-16">
+              {STYLE_PRESETS.map((style) => (
+                <div 
+                  key={style.id}
+                  onClick={() => handleStyleSelect(style)}
+                  className={`
+                    glass-effect rounded-[32px] overflow-hidden cursor-pointer transition-all border-2 group
+                    ${selectedStyle?.id === style.id ? 'border-emerald-500 ring-8 ring-emerald-500/10 scale-[1.03]' : 'border-white/5 hover:border-slate-700'}
+                  `}
+                >
+                  <div className="aspect-square w-full relative">
+                    <img src={style.thumbnail} alt={style.name} className="w-full h-full object-cover grayscale-[0.3] group-hover:grayscale-0 transition-all duration-500" />
+                    <div className="absolute top-4 right-4 bg-black/60 backdrop-blur-xl rounded-2xl w-10 h-10 flex items-center justify-center text-2xl border border-white/10">
+                      {style.icon}
+                    </div>
+                  </div>
+                  <div className="p-6">
+                    <h3 className="text-xl font-bold text-white mb-2">{style.name}</h3>
+                    <p className="text-slate-500 text-sm leading-relaxed">{style.description}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="fixed bottom-8 left-0 right-0 flex justify-center z-50 pointer-events-none">
+              <button 
+                onClick={handleGenerate}
+                disabled={!selectedStyle}
+                className={`
+                  px-12 py-5 rounded-2xl font-bold text-lg transition-all pointer-events-auto shadow-2xl
+                  ${selectedStyle 
+                    ? 'accent-gradient text-white hover:scale-105 active:scale-95 shadow-emerald-500/20' 
+                    : 'bg-slate-900 text-slate-700 cursor-not-allowed border border-white/5'}
+                `}
+              >
+                Generate Studio Portrait
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Generating */}
+        {step === 'generating' && (
+          <div className="w-full max-w-md flex flex-col items-center text-center py-20">
+            <div className="relative mb-12">
+              <div className="w-64 h-80 rounded-[40px] overflow-hidden glass-effect shimmer relative z-10">
+                <div className="w-full h-full bg-slate-900/50"></div>
+              </div>
+              <div className="absolute -inset-4 accent-gradient rounded-[48px] blur-3xl opacity-20 animate-pulse"></div>
+            </div>
+            <h2 className="text-3xl font-outfit font-bold mb-4 text-white">Developing Negatives...</h2>
+            <p className="text-slate-500 leading-relaxed">Our neural studio is mapping facial topography and applying high-fidelity texture reconstructions.</p>
+            
+            <div className="mt-12 w-full max-w-xs h-1.5 bg-slate-900 rounded-full overflow-hidden">
+               <div className="h-full accent-gradient animate-[shimmer_2s_infinite]"></div>
+            </div>
+          </div>
+        )}
+
+        {/* Step 4: Result & Edit */}
+        {step === 'result' && resultImage && (
+          <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-16 items-start animate-in zoom-in-95 duration-700">
+            <div className="flex flex-col items-center">
+              <div className="w-full max-w-md rounded-[48px] overflow-hidden shadow-[0_0_80px_rgba(16,185,129,0.15)] border border-white/10 group relative">
+                <img src={resultImage.url} alt="Result" className="w-full h-auto" />
+                {isProcessing && (
+                  <div className="absolute inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center">
+                    <div className="w-16 h-16 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+                  </div>
+                )}
+                <div className="absolute top-6 right-6 flex gap-3">
+                  <button 
+                    onClick={handleDeleteImage}
+                    className="w-12 h-12 bg-red-500/90 backdrop-blur-xl rounded-2xl flex items-center justify-center text-white hover:bg-red-600 transition-all shadow-xl border border-white/10"
+                    title="Delete Portrait"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
+                      <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div className="mt-10 flex gap-4">
+                <a 
+                  href={resultImage.url} 
+                  download="pixelperfect-portrait.png"
+                  className="px-10 py-4 accent-gradient text-white rounded-2xl font-bold transition-all shadow-xl hover:scale-105 active:scale-95"
+                >
+                  Download Master File
+                </a>
+              </div>
+            </div>
+
+            <div className="glass-effect p-10 rounded-[40px] flex flex-col gap-8 border border-white/5">
+              <div>
+                <h3 className="text-3xl font-outfit font-bold mb-3 text-white">Retouching Console</h3>
+                <p className="text-slate-500 leading-relaxed">
+                  Apply specific photography adjustments to your portrait using natural language instructions.
+                </p>
+              </div>
+
+              <div className="space-y-6">
+                <div className="flex flex-col gap-3">
+                  <label className="text-xs font-bold text-slate-600 uppercase tracking-[0.2em]">Retouch Command</label>
+                  <textarea 
+                    value={editPrompt}
+                    onChange={(e) => setEditPrompt(e.target.value)}
+                    placeholder="e.g., 'Enhance the eye catchlights', 'Switch the background to a darker wood', 'Adjust the tie color to navy'..."
+                    className="w-full bg-slate-950 border border-white/10 rounded-[24px] p-6 text-white placeholder:text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all min-h-[140px] text-lg"
+                  />
+                </div>
+                
+                <button 
+                  onClick={handleEdit}
+                  disabled={isProcessing || !editPrompt.trim()}
+                  className="w-full py-5 bg-white text-slate-950 disabled:bg-slate-900 disabled:text-slate-700 rounded-[24px] font-bold text-lg transition-all flex items-center justify-center gap-3"
+                >
+                  {isProcessing ? (
+                    <>
+                      <div className="w-5 h-5 border-3 border-slate-400 border-t-slate-950 rounded-full animate-spin"></div>
+                      Retouching in Progress...
+                    </>
+                  ) : (
+                    'Run Studio Retouch'
+                  )}
+                </button>
+              </div>
+
+              <div className="pt-8 border-t border-white/5">
+                <h4 className="text-xs font-bold text-slate-600 uppercase tracking-[0.2em] mb-5">Retouching Presets</h4>
+                <div className="flex flex-wrap gap-3">
+                  {[
+                    "Golden Hour Glow",
+                    "Matte Professional",
+                    "Sharpen Details",
+                    "Lush Studio Bokeh",
+                    "Classic B&W Filter"
+                  ].map((preset) => (
+                    <button 
+                      key={preset}
+                      onClick={() => setEditPrompt(preset)}
+                      className="px-5 py-2.5 bg-white/5 hover:bg-white/10 border border-white/5 rounded-xl text-sm text-slate-400 hover:text-white transition-all"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Footer */}
+      <footer className="w-full max-w-6xl py-12 mt-20 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-8 text-slate-600 text-sm">
+        <div className="flex flex-col items-center md:items-start gap-2">
+          <p className="font-bold text-slate-400">PixelPerfect Studio v2.5</p>
+          <p>&copy; 2025 Neural Labs Inc. All Rights Reserved.</p>
+        </div>
+        <div className="flex gap-10">
+          <button onClick={() => setShowSettings(true)} className="hover:text-emerald-500 transition-colors font-medium">Privacy Vault</button>
+          <a href="#" className="hover:text-emerald-500 transition-colors font-medium">Studio Access</a>
+          <a href="#" className="hover:text-emerald-500 transition-colors font-medium">Terms</a>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+export default App;

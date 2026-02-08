@@ -1,0 +1,7 @@
+{
+  "name": "PixelPerfect Studio",
+  "description": "Professional AI headshot generation and photography studio. Transform selfies into studio-quality portraits with advanced Gemini 2.5 Flash Image.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
